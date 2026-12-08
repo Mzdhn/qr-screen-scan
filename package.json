@@ -1,0 +1,81 @@
+{
+  "name": "qr-screen-scan",
+  "version": "1.1.1",
+  "description": "Windows tray app that scans QR codes anywhere on your screen and asks before opening links",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64"
+  },
+  "author": "Mohammad Z Al Dohan",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mzdhn/qr-screen-scan.git"
+  },
+  "keywords": [
+    "qr",
+    "qrcode",
+    "scanner",
+    "screen",
+    "windows",
+    "tray",
+    "electron"
+  ],
+  "dependencies": {
+    "jsqr": "^1.4.0"
+  },
+  "devDependencies": {
+    "electron": "^39.0.0",
+    "electron-builder": "^26.18.0"
+  },
+  "allowScripts": {
+    "electron@39.8.10": true
+  },
+  "build": {
+    "appId": "com.mohammadzaldohan.qrscreenscan",
+    "productName": "Screen QR Scanner",
+    "files": [
+      "main.js",
+      "preload.js",
+      "decode.js",
+      "icon.js",
+      "index.html",
+      "icon.png",
+      "fonts/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "icon": "icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Screen QR Scanner",
+      "artifactName": "Screen-QR-Scanner-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Screen-QR-Scanner-Portable-${version}.${ext}"
+    },
+    "copyright": "Copyright © 2026 Mohammad Z Al Dohan"
+  }
+}
