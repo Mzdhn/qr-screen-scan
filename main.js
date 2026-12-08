@@ -586,6 +586,14 @@ app.whenReady().then(() => {
   createWindow();
   createTray();
   if (settings.bubble) createBubble();
+  // Start with Windows is on by default. Done once, so turning it off in the menu sticks.
+  // (Only the installed app: a dev run would register electron.exe.)
+  if (app.isPackaged && !settings.autostartDefaultApplied) {
+    app.setLoginItemSettings({ openAtLogin: true, ...loginItemOptions() });
+    settings.autostartDefaultApplied = true;
+    saveSettings();
+    buildTrayMenu();
+  }
   screen.on('display-removed', () => { if (bubble) bubble.setBounds({ ...clampToScreen(settings.bubblePos || bubbleDefaultPos()), width: BUBBLE, height: BUBBLE }); });
   const ok = globalShortcut.register(HOTKEY, () => scanAndReport());
   // Opened by the person: show the window. Started with Windows: just the tray and the button.
