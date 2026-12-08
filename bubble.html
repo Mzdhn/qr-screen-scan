@@ -11,14 +11,14 @@
   /* Bold pop: a chunky tile with a hard offset shadow that "presses" on click */
   #btn {
     position: absolute; left: 4px; top: 4px; width: 48px; height: 48px; box-sizing: border-box;
-    background: var(--card); border: 2.5px solid var(--line); border-radius: 14px;
+    background: #0080ff; border: 2px solid var(--line); border-radius: 14px; overflow: hidden;
     box-shadow: 4px 4px 0 var(--line); display: grid; place-items: center; cursor: pointer;
     transition: transform .08s, box-shadow .08s;
   }
   #btn:hover { border-color: var(--acc); box-shadow: 4px 4px 0 var(--acc); }
   #btn.down { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--line); }
   #btn.drag { cursor: grabbing; transform: none; }
-  #btn img { width: 30px; height: 30px; pointer-events: none; image-rendering: pixelated; }
+  #btn img { width: 48px; height: 48px; margin: -2px; pointer-events: none; }
 </style>
 <link rel="stylesheet" href="brand/brand.css">
 </head>

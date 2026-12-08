@@ -40,7 +40,8 @@ Get the latest version from the **[Releases page](https://github.com/Mzdhn/qr-sc
 Once it's running, look for the icon in your system tray (you may need to click the **^** arrow next to the clock).
 
 - **Floating button:** a small scan button sits on the edge of your screen. Click it to scan, drag it anywhere, right-click it for the menu. Hide it from the tray menu if you don't want it.
-- **Several codes on screen?** The screen freezes and each code gets a number. Click the one you want (or press its number), or drag a box around it.
+- **Scan, then act on the code itself:** the screen freezes and each code gets a number. Point at the code you want: **Open** and **Copy** appear right on it, with the site name and a safety check above. Or drag a box around a code to read just that area.
+- **History:** the window keeps your last 30 codes; scroll down under the scan button to see them.
 - **Shortcut:** `Ctrl + Shift + Q` scans from anywhere.
 - **Language:** Arabic by default; switch to English with the **EN** button or from the tray menu.
 

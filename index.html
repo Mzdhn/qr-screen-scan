@@ -130,6 +130,28 @@
   [lang="ar"] .empty .title { font-size: 22px; }
   .tips { margin: 2px 0 0; padding-inline-start: 18px; color: var(--muted); font-size: 13px; }
   .tips li { margin: 3px 0; }
+
+  /* History: sits under the main view; the panel scrolls down to it */
+  .hero { flex-shrink: 0; min-height: calc(100% - 46px); }
+  .history { flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; }
+  .h-head { display: flex; align-items: center; gap: 8px; padding: 6px 2px 0; }
+  .h-head .h-label { flex: 1; font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+  .h-head .h-label svg { width: 14px; height: 14px; }
+  .h-clear { font: inherit; font-size: 12px; color: var(--muted); background: none; border: 0; cursor: pointer; padding: 2px 4px; }
+  .h-clear:hover { color: var(--ink); text-decoration: underline; }
+  .h-item { display: flex; align-items: center; gap: 10px; background: var(--card); border: 2px solid var(--line);
+            border-radius: 12px; padding: 8px 10px; cursor: pointer; box-shadow: calc(3px * var(--dx)) 3px 0 var(--shadow);
+            transition: transform .06s, box-shadow .06s; text-align: start; font: inherit; color: inherit; width: 100%; }
+  .h-item:active { transform: translate(calc(2px * var(--dx)), 2px); box-shadow: calc(1px * var(--dx)) 1px 0 var(--shadow); }
+  .h-item img { width: 38px; height: 38px; flex: none; border-radius: 7px; border: 1.5px solid var(--line); background: #fff;
+                object-fit: contain; image-rendering: pixelated; }
+  .h-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .h-title { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .h-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .h-meta { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+  .h-kind { font-size: 11px; font-weight: 600; background: var(--tag); color: var(--tag-ink); border-radius: 6px; padding: 1px 6px; }
+  .h-time { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .h-empty { font-size: 13px; color: var(--muted); text-align: center; padding: 10px 0 4px; }
 </style>
 <link rel="stylesheet" href="brand/brand.css">
 </head>
@@ -163,6 +185,7 @@
       failed: 'Scan failed', cantRead: 'Couldn’t read the screen',
       warn: { http: 'Not secure (http)', lookalike: 'Look-alike characters in site name', login: 'Hidden login in link' },
       themeTip: 'Switch day / night', closeTip: 'Hide to tray', langTip: 'العربية', langBtn: 'ع',
+      history: 'Recent codes', clearHistory: 'Clear history', historyEmpty: 'Codes you scan will show up here.',
     },
     ar: {
       appName: 'ماسح QR', scanScreen: 'امسح الشاشة', scanning: 'جارٍ المسح…', scanAgain: 'إعادة المسح',
@@ -179,6 +202,7 @@
       failed: 'فشل المسح', cantRead: 'تعذّرت قراءة الشاشة',
       warn: { http: 'غير آمن (http)', lookalike: 'أحرف مشابهة في اسم الموقع', login: 'بيانات دخول مخفية في الرابط' },
       themeTip: 'التبديل بين النهاري والليلي', closeTip: 'إخفاء إلى شريط المهام', langTip: 'English', langBtn: 'EN',
+      history: 'آخر الرموز', clearHistory: 'مسح السجل', historyEmpty: 'ستظهر هنا الرموز التي تمسحها.',
     },
   };
   let lang = 'en';
@@ -192,6 +216,7 @@
     open: '<svg class="flip" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3H3v10h10v-3M9 2h5v5M14 2L7 9"/></svg>',
     copy: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="5" y="5" width="9" height="9" rx="2"/><path d="M11 5V3a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h2"/></svg>',
     scan: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M1.5 5V2.5a1 1 0 0 1 1-1H5M11 1.5h2.5a1 1 0 0 1 1 1V5M14.5 11v2.5a1 1 0 0 1-1 1H11M5 14.5H2.5a1 1 0 0 1-1-1V11M4 8h8"/></svg>',
+    clock: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8" cy="8" r="6.5"/><path d="M8 4.5V8l2.5 1.5"/></svg>',
     area: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="2.5 2.5"><rect x="2" y="2" width="12" height="12" rx="1.5"/></svg>',
     frame: '<svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"><path d="M6 36V12a6 6 0 0 1 6-6h24M84 6h24a6 6 0 0 1 6 6v24M114 84v24a6 6 0 0 1-6 6H84M36 114H12a6 6 0 0 1-6-6V84"/><g fill="currentColor" stroke="none"><rect x="30" y="30" width="22" height="22" rx="3"/><rect x="68" y="30" width="22" height="22" rx="3"/><rect x="30" y="68" width="22" height="22" rx="3"/><rect x="70" y="70" width="8" height="8"/><rect x="82" y="70" width="8" height="8"/><rect x="70" y="82" width="8" height="8"/><rect x="82" y="82" width="8" height="8" opacity=".5"/></g></svg>',
   };
@@ -227,6 +252,52 @@
     footerEl.replaceChildren(button(L().scanAgain, 'scan', 'solid', doScan));
   }
 
+  // ---- History ----
+  let history = [];
+  function ago(t) {
+    const rtf = new Intl.RelativeTimeFormat(lang === 'ar' ? 'ar-u-nu-latn' : 'en', { numeric: 'auto' });
+    const sec = Math.round((t - Date.now()) / 1000);
+    for (const [unit, n] of [['day', 86400], ['hour', 3600], ['minute', 60]]) {
+      if (Math.abs(sec) >= n) return rtf.format(Math.round(sec / n), unit);
+    }
+    return rtf.format(0, 'second');
+  }
+  function historyTitle(h) {
+    if (h.kind === 'link') return { title: h.host, sub: h.text, ltr: true };
+    if (h.kind === 'wifi') return { title: h.wifi.ssid || L().wifiNetwork, sub: securityLabel(h.wifi.security) };
+    if (h.kind === 'barcode') return { title: h.text, ltr: true };
+    return { title: h.text.split('\n')[0] };
+  }
+  function historySection() {
+    const s = L(), box = el('section', 'history');
+    const head = el('div', 'h-head');
+    const label = el('div', 'h-label', ICON.clock);
+    label.appendChild(document.createTextNode(s.history));
+    head.appendChild(label);
+    if (history.length) {
+      const clear = text('button', 'h-clear', s.clearHistory);
+      clear.onclick = async () => { history = await window.qr.clearHistory(); redraw(); };
+      head.appendChild(clear);
+    }
+    box.appendChild(head);
+    if (!history.length) box.appendChild(text('div', 'h-empty', s.historyEmpty));
+    for (const h of history) {
+      const item = el('button', 'h-item');
+      if (h.thumb) { const img = el('img'); img.src = h.thumb; img.alt = ''; item.appendChild(img); }
+      const info = el('div', 'h-info'), t = historyTitle(h);
+      info.appendChild(text('div', 'h-title', t.title, t.ltr ? 'ltr' : 'auto'));
+      if (t.sub) info.appendChild(text('div', 'h-sub', t.sub, t.ltr ? 'ltr' : 'auto'));
+      const meta = el('div', 'h-meta');
+      meta.append(text('span', 'h-kind', { link: s.link, wifi: s.wifi, text: s.text, barcode: s.barcode }[h.kind]),
+                  text('span', 'h-time', ago(h.at)));
+      item.append(info, meta);
+      // Opening a saved link still goes through its card and the Open button
+      item.onclick = () => render({ ok: true, results: [h], fromHistory: true });
+      box.appendChild(item);
+    }
+    return box;
+  }
+
   // ---- Screens ----
   let current = { view: 'idle' }; // remembered so a language switch can redraw it
 
@@ -239,6 +310,8 @@
     if (!busy) hero.appendChild(text('div', 'kbd', 'Ctrl + Shift + Q', 'ltr'));
     hero.onclick = busy ? null : doScan;
     mainEl.replaceChildren(hero);
+    if (!busy) mainEl.appendChild(historySection());
+    mainEl.scrollTop = 0;
     footerEl.replaceChildren(busy ? '' : button(L().selectArea, 'area', '', () => window.qr.selectArea()));
   }
 
@@ -257,7 +330,7 @@
     const actions = el('div', 'actions');
     actions.appendChild(button(L().selectArea, 'area', '', () => window.qr.selectArea()));
     card.appendChild(actions);
-    mainEl.replaceChildren(card);
+    mainEl.replaceChildren(card, historySection());
     scanAgainFooter();
   }
 
@@ -326,7 +399,7 @@
     current = { view: 'result', res };
     if (!res.ok) return showError(res.error);
     if (!res.results.length) return showEmpty(!!res.area);
-    mainEl.replaceChildren(...res.results.map(resultCard));
+    mainEl.replaceChildren(...res.results.map(resultCard), historySection());
     mainEl.scrollTop = 0;
     scanAgainFooter();
   }
@@ -369,6 +442,8 @@
   window.qr.onTheme(applyTheme);
   window.qr.onLang(applyLang);
   window.qr.onResult(render);
+  window.qr.onHistory((h) => { history = h; });
+  window.qr.getHistory().then((h) => { history = h; if (current.view === 'idle') showIdle(false); });
   Promise.all([window.qr.getTheme(), window.qr.getLang()]).then(([t, l]) => { applyTheme(t); applyLang(l); });
   showIdle(false);
 </script>

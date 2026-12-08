@@ -32,14 +32,42 @@
     font: 18px 'Archivo Black', 'Cairo Heavy', sans-serif;
   }
   .code:hover .num, .code.focus .num { background: var(--tag); color: #1f2a3a; }
-  .tip {
-    position: absolute; top: calc(100% + 10px); inset-inline-start: -4px; white-space: nowrap; display: none;
-    background: var(--card); color: var(--ink); border: 2px solid var(--line); border-radius: 10px;
-    padding: 4px 10px; box-shadow: calc(3px * var(--dx)) 3px 0 var(--line); max-width: 420px;
-    overflow: hidden; text-overflow: ellipsis;
+  /* Quick actions sit right on the code: buttons fill its middle, details float above it */
+  .code { container-type: size; }
+  .over {
+    position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
+    gap: clamp(4px, 5cqh, 10px); padding: 6%; border-radius: 6px; background: rgba(6, 16, 36, .55); z-index: 4;
+    cursor: default;
   }
-  .code:hover .tip, .code.focus .tip { display: block; }
-  .tip b { font-weight: 600; opacity: .7; margin-inline-end: 6px; }
+  .over.row { flex-direction: row; }
+  .code:hover .over, .code.focus .over { display: flex; }
+  .over button {
+    width: 100%; min-width: 64px; font: 600 clamp(11px, 9cqmin, 17px) Inter, Cairo, sans-serif; white-space: nowrap;
+    padding: clamp(4px, 5cqh, 11px) 6px; border-radius: 10px; cursor: pointer; border: 2px solid var(--line);
+    background: var(--card); color: var(--ink); box-shadow: calc(3px * var(--dx)) 3px 0 var(--line);
+    transition: transform .05s, box-shadow .05s;
+  }
+  .over.row button { width: auto; flex: 1; }
+  .over button.main { background: var(--acc); color: #fff; }
+  .over button.risky { background: #c0453a; color: #fff; }
+  .over button:active { transform: translate(calc(2px * var(--dx)), 2px); box-shadow: calc(1px * var(--dx)) 1px 0 var(--line); }
+
+  .info {
+    position: absolute; bottom: calc(100% + 14px); left: 50%; transform: translateX(-50%); display: none;
+    width: max-content; max-width: 380px; background: var(--card); color: var(--ink); border: 2px solid var(--line);
+    border-radius: 12px; padding: 8px 12px; box-shadow: calc(3px * var(--dx)) 3px 0 var(--line);
+    pointer-events: none; z-index: 5; font-weight: 600;
+  }
+  .info.below { bottom: auto; top: calc(100% + 14px); }
+  .code:hover .info, .code.focus .info { display: block; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+  .chip { font-size: 12px; padding: 1px 8px; border-radius: 6px; background: var(--tag); color: #0a2150; }
+  .chip.ok { background: rgba(0, 200, 120, .16); color: #00a868; }
+  [data-theme="night"] .chip.ok { color: #00e08a; }
+  .chip.bad { background: #c0453a; color: #fff; }
+  .a-title { font: 17px/1.25 'Archivo Black', 'Cairo Heavy', sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .a-sub { font-size: 12px; opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; max-width: 356px; }
+  [dir="rtl"] .info .a-title, [dir="rtl"] .info .a-sub { text-align: right; }
 
   /* Drag-to-select rectangle */
   #sel { position: absolute; display: none; border: 2px dashed #fff; outline: 2px solid var(--acc);
@@ -51,6 +79,7 @@
     padding: 8px 16px; box-shadow: calc(4px * var(--dx)) 4px 0 var(--line); font-size: 15px;
     pointer-events: none; text-align: center;
   }
+  #hint .warn { color: #c0453a; }
   kbd { font: inherit; border: 1.5px solid currentColor; border-radius: 5px; padding: 0 5px; }
 </style>
 <link rel="stylesheet" href="brand/brand.css">
@@ -64,21 +93,29 @@
 <script>
   const STR = {
     en: {
-      found: (n) => `Found ${n} codes`,
-      pick: 'Click the one you want',
+      found: (n) => n === 1 ? 'Found 1 code' : `Found ${n} codes`,
+      noneInArea: 'No code in this area', dragAgain: 'drag again around the code',
+      pick: 'Point at a code to open or copy it',
       orDrag: 'or drag to select an area',
       dragOnly: 'Drag to select the area around the code',
       cancel: '<kbd>Esc</kbd> to cancel',
       kinds: { link: 'Link', wifi: 'Wi-Fi', text: 'Text', barcode: 'Barcode' },
+      open: 'Open site', openAnyway: 'Open anyway', copy: 'Copy', copyPass: 'Copy password', copyName: 'Copy name',
+      copyNumber: 'Copy number', copyText: 'Copy text', copied: 'Copied', safe: 'Secure (https)', openNet: 'Open network',
+      warn: { http: 'Not secure (http)', lookalike: 'Look-alike characters', login: 'Hidden login in link' },
     },
     ar: {
       // Formal Arabic with correct number agreement.
-      found: (n) => n === 2 ? 'تم العثور على رمزين' : n <= 10 ? `تم العثور على ${n} رموز` : `تم العثور على ${n} رمزًا`,
-      pick: 'انقر على الرمز المطلوب',
+      noneInArea: 'لا يوجد رمز في المنطقة المحددة', dragAgain: 'اسحب مرة أخرى حول الرمز',
+      found: (n) => n === 1 ? 'تم العثور على رمز واحد' : n === 2 ? 'تم العثور على رمزين' : n <= 10 ? `تم العثور على ${n} رموز` : `تم العثور على ${n} رمزًا`,
+      pick: 'مرّر المؤشر على الرمز لفتحه أو نسخه',
       orDrag: 'أو اسحب لتحديد منطقة',
       dragOnly: 'اسحب لتحديد المنطقة المحيطة بالرمز',
       cancel: '<kbd>Esc</kbd> للإلغاء',
       kinds: { link: 'رابط', wifi: 'واي فاي', text: 'نص', barcode: 'باركود' },
+      open: 'افتح الموقع', openAnyway: 'افتح على أي حال', copy: 'انسخ', copyPass: 'انسخ كلمة المرور', copyName: 'انسخ الاسم',
+      copyNumber: 'انسخ الرقم', copyText: 'انسخ النص', copied: 'تم النسخ', safe: 'آمن (https)', openNet: 'شبكة مفتوحة',
+      warn: { http: 'غير آمن (http)', lookalike: 'أحرف مشابهة في اسم الموقع', login: 'بيانات دخول مخفية في الرابط' },
     },
   };
   const $ = (s) => document.querySelector(s);
@@ -91,15 +128,28 @@
     root.lang = d.lang; root.dir = d.lang === 'ar' ? 'rtl' : 'ltr'; root.dataset.theme = d.theme;
     $('#shot').src = d.image;
 
+    drawCodes(d.codes, d.total);
+  });
+
+  // After dragging an area: show what was found there (or say nothing was).
+  window.qr.onPickerUpdate((u) => {
+    $('#sel').style.display = 'none';
+    data.codes = u.codes;
+    drawCodes(u.codes, u.total, true);
+  });
+
+  function drawCodes(codes, total, area) {
+    const s = STR[data.lang] || STR.en;
     const parts = [];
-    if (d.codes.length) parts.push(d.total > 1 ? s.found(d.total) : '', s.pick, s.orDrag);
+    if (area && !total) parts.push('<span class="warn">' + s.noneInArea + '</span>', s.dragAgain);
+    else if (total) parts.push(s.found(total), s.pick, s.orDrag);
     else parts.push(s.dragOnly);
     parts.push(s.cancel);
-    $('#hint').innerHTML = parts.filter(Boolean).join(' · ');
+    $('#hint').innerHTML = parts.join(' · ');
 
     const wrap = $('#codes');
     wrap.replaceChildren();
-    for (const c of d.codes) {
+    for (const c of codes) {
       const el = document.createElement('div');
       el.className = 'code';
       Object.assign(el.style, {
@@ -108,24 +158,82 @@
       });
       const num = document.createElement('span');
       num.className = 'num'; num.textContent = c.number;
-      const tip = document.createElement('span');
-      tip.className = 'tip';
-      const kind = document.createElement('b'); kind.textContent = s.kinds[c.kind] || '';
-      const label = document.createElement('bdi'); label.textContent = c.label;
-      tip.append(kind, label);
-      el.append(num, tip);
+      el.append(num, ...actionCard(c, s));
       el.addEventListener('mousedown', (e) => e.stopPropagation());
-      el.addEventListener('click', () => window.qr.pickerChoose(c.index));
+      el.addEventListener('mouseenter', () => keepOnScreen(el.querySelector('.info')));
       wrap.appendChild(el);
     }
-  });
+  }
+
+  function node(tag, cls, txt, dir) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (txt != null) e.textContent = txt;
+    if (dir) e.dir = dir;
+    return e;
+  }
+  function actionCard(c, s) {
+    const info = node('div', 'info'), chips = node('div', 'chips');
+    chips.appendChild(node('span', 'chip', s.kinds[c.kind]));
+    if (c.kind === 'link') {
+      if (c.warnings.length) for (const w of c.warnings) chips.appendChild(node('span', 'chip bad', s.warn[w] || w));
+      else chips.appendChild(node('span', 'chip ok', s.safe));
+    }
+    info.appendChild(chips);
+    const over = node('div', 'over' + (c.kind === 'barcode' ? ' row' : ''));
+    const btn = (label, cls, action) => {
+      const b = node('button', cls, label);
+      b.onclick = async (e) => {
+        e.stopPropagation();
+        await window.qr.pickerAct(c.index, action);
+        if (action === 'open') return;
+        b.textContent = s.copied;
+        setTimeout(() => window.qr.pickerClose(), 550);
+      };
+      over.appendChild(b);
+    };
+    if (c.kind === 'link') {
+      info.append(node('div', 'a-title', c.label, 'ltr'), node('div', 'a-sub', c.text, 'ltr'));
+      const risky = c.warnings.length > 0;
+      btn(risky ? s.openAnyway : s.open, risky ? 'risky' : 'main', 'open');
+      btn(s.copy, '', 'copy');
+    } else if (c.kind === 'wifi') {
+      info.append(node('div', 'a-title', c.label, 'auto'), node('div', 'a-sub', c.security && !/^nopass$/i.test(c.security) ? c.security : s.openNet));
+      if (c.hasPassword) btn(s.copyPass, 'main', 'copy-pass');
+      btn(s.copyName, c.hasPassword ? '' : 'main', 'copy-name');
+    } else if (c.kind === 'barcode') {
+      info.appendChild(node('div', 'a-title', c.text, 'ltr'));
+      btn(s.copyNumber, 'main', 'copy');
+    } else {
+      const t = node('div', 'a-sub', c.text, 'auto');
+      t.style.cssText = 'opacity:1;font-size:14px;white-space:normal;max-height:4.2em';
+      info.appendChild(t);
+      btn(s.copyText, 'main', 'copy');
+    }
+    over.addEventListener('click', (e) => e.stopPropagation());
+    return [info, over];
+  }
+  // Keep the details box on screen: below the code if there's no room above, nudged in from the sides.
+  function keepOnScreen(info) {
+    info.classList.remove('below'); info.style.marginLeft = '0px';
+    requestAnimationFrame(() => {
+      let r = info.getBoundingClientRect();
+      if (r.top < 8) { info.classList.add('below'); r = info.getBoundingClientRect(); }
+      const dx = r.left < 8 ? 8 - r.left : r.right > innerWidth - 8 ? innerWidth - 8 - r.right : 0;
+      info.style.marginLeft = dx + 'px';
+    });
+  }
 
   // Number keys pick a code; Esc or right-click cancels.
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') return window.qr.pickerCancel();
+    // A number key shows that code's buttons; Enter presses its main button.
+    if (e.key === 'Enter') return document.querySelector('.code.focus .over button')?.click();
     const n = parseInt(e.key, 10);
-    const c = data && data.codes.find((x) => x.number === n);
-    if (c) window.qr.pickerChoose(c.index);
+    const i = data ? data.codes.findIndex((x) => x.number === n) : -1;
+    if (i < 0) return;
+    document.querySelectorAll('.code').forEach((el, j) => el.classList.toggle('focus', j === i));
+    keepOnScreen(document.querySelectorAll('.code')[i].querySelector('.info'));
   });
   document.addEventListener('contextmenu', (e) => { e.preventDefault(); window.qr.pickerCancel(); });
 

@@ -134,9 +134,11 @@ function showWindow() {
 }
 
 // The portable exe runs from a temp copy; point autostart at the real file.
+// Started by Windows at sign-in: stay quietly in the tray instead of opening the window.
+const AUTOSTART_ARG = '--autostart';
 function loginItemOptions() {
   const portable = process.env.PORTABLE_EXECUTABLE_FILE;
-  return portable ? { path: portable } : {};
+  return { ...(portable ? { path: portable } : {}), args: [AUTOSTART_ARG] };
 }
 
 function createTray() {
@@ -202,7 +204,7 @@ function clampToScreen(p) {
 function sendBubbleData() {
   if (!bubble) return;
   bubble.webContents.send('bubble-data', {
-    icon: makeIcon(64).toDataURL(), theme: effectiveTheme(), tip: t().bubbleTip,
+    icon: makeIcon(48).toDataURL({ scaleFactor: 2 }), theme: effectiveTheme(), tip: t().bubbleTip,
   });
 }
 function createBubble() {
@@ -215,13 +217,23 @@ function createBubble() {
     title: 'Screen QR Scanner button',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   });
-  bubble.setAlwaysOnTop(true, 'status');
+  bubble.setAlwaysOnTop(true, 'pop-up-menu');
   // Leave the button out of screenshots so it never hides a code underneath.
   bubble.setContentProtection(true);
   bubble.loadFile(path.join(__dirname, 'bubble.html'));
-  bubble.webContents.on('did-finish-load', () => { sendBubbleData(); bubble.showInactive(); });
+  bubble.webContents.on('did-finish-load', () => { sendBubbleData(); bubble.showInactive(); keepBubbleOnTop(); });
   bubble.on('closed', () => { bubble = null; });
 }
+// Windows can drop a window's "always on top" when other top-most windows come and go
+// (our own picker, full-screen apps), and ignores it if set before the window shows. Put the
+// button back on top every couple of seconds. ('status' and 'floating' don't stick on Windows.)
+function keepBubbleOnTop() {
+  if (!bubble || bubble.isDestroyed() || pickers.length) return;
+  bubble.setAlwaysOnTop(false);
+  bubble.setAlwaysOnTop(true, 'pop-up-menu');
+}
+setInterval(keepBubbleOnTop, 2000);
+
 function setBubble(on) {
   settings.bubble = on;
   saveSettings();
@@ -392,7 +404,35 @@ async function scanArea(ci, r) {
   return [];
 }
 
+// ---- History: the last codes shown, newest first, kept on this PC only ----
+const HISTORY_MAX = 30;
+const historyFile = () => path.join(app.getPath('userData'), 'history.json');
+let history = null;
+function loadHistory() {
+  if (history) return history;
+  try { history = JSON.parse(fs.readFileSync(historyFile(), 'utf8')); } catch { history = []; }
+  if (!Array.isArray(history)) history = [];
+  return history;
+}
+function saveHistory() {
+  try { fs.writeFileSync(historyFile(), JSON.stringify(history)); } catch {}
+  if (win) win.webContents.send('history', history);
+}
+function addToHistory(results) {
+  loadHistory();
+  for (const r of [...results].reverse()) {
+    history = history.filter((h) => h.text !== r.text); // scanning again moves it to the top
+    const { screen: _s, capture: _c, box: _b, ...keep } = r;
+    history.unshift({ ...keep, at: Date.now() });
+  }
+  history = history.slice(0, HISTORY_MAX);
+  saveHistory();
+}
+ipcMain.handle('get-history', () => loadHistory());
+ipcMain.handle('clear-history', () => { history = []; saveHistory(); return history; });
+
 function showResult(res) {
+  if (res.ok && res.results && res.results.length) addToHistory(res.results);
   win.webContents.send('scan-result', res);
   positionWindow();
   showWindow();
@@ -411,11 +451,9 @@ async function scanFlow({ pickAlways = false } = {}) {
     } catch (err) {
       return showResult({ ok: false, error: String((err && err.message) || err) });
     }
-    if (pickAlways || results.length > 1) {
-      openPickers(results, pickAlways);
-      return { picking: true };
-    }
-    return showResult({ ok: true, results });
+    // Always point at the code on the frozen screen, even when there's only one (or none: drag an area).
+    openPickers(results, pickAlways);
+    return { picking: true };
   } finally {
     scanning = false;
   }
@@ -445,10 +483,7 @@ function openPickers(results, areaMode) {
         areaMode,
         lang: effectiveLang(),
         theme: effectiveTheme(),
-        codes: results.map((r, i) => ({ r, i })).filter(({ r }) => r.capture === ci).map(({ r, i }) => ({
-          index: i, number: i + 1, box: r.box, kind: r.kind,
-          label: r.kind === 'link' ? r.host : r.kind === 'wifi' ? (r.wifi.ssid || 'Wi-Fi') : r.text.slice(0, 48),
-        })),
+        codes: pickerCodes(results, ci),
       });
       p.setBounds(b);
       p.show();
@@ -457,13 +492,26 @@ function openPickers(results, areaMode) {
       if (cur.x >= b.x && cur.x < b.x + b.width && cur.y >= b.y && cur.y < b.y + b.height) p.focus();
     });
     p.on('closed', () => { pickers = pickers.filter((w) => w !== p); });
+    p.captureIndex = ci;
     pickers.push(p);
   });
+}
+
+// What each picker window needs to draw the codes on its own screen.
+function pickerCodes(results, ci) {
+  return results.map((r, i) => ({ r, i })).filter(({ r }) => r.capture === ci).map(({ r, i }) => ({
+    index: i, number: i + 1, box: r.box, kind: r.kind,
+    label: r.kind === 'link' ? r.host : r.kind === 'wifi' ? (r.wifi.ssid || 'Wi-Fi') : r.text.slice(0, 48),
+    // What the quick-action card needs. Wi-Fi passwords stay here in the main process.
+    text: r.kind === 'wifi' ? '' : r.text.slice(0, 300), warnings: r.warnings || [],
+    hasPassword: !!(r.wifi && r.wifi.password), security: r.wifi ? r.wifi.security : '',
+  }));
 }
 
 function closePickers() {
   for (const p of pickers) if (!p.isDestroyed()) p.destroy();
   pickers = [];
+  keepBubbleOnTop();
 }
 
 ipcMain.handle('picker-choose', (_e, index) => {
@@ -471,9 +519,31 @@ ipcMain.handle('picker-choose', (_e, index) => {
   closePickers();
   if (chosen) showResult({ ok: true, results: [chosen] });
 });
+// Quick actions on the card shown over a code: act right away, no panel in between.
+ipcMain.handle('picker-act', async (_e, index, action) => {
+  const r = lastResults[index];
+  if (!r) return false;
+  addToHistory([r]);
+  if (action === 'open') {
+    const u = r.kind === 'link' && webUrl(r.text); // only web links, checked here again
+    closePickers();
+    if (u) await shell.openExternal(u.href);
+    return !!u;
+  }
+  const value = { 'copy-pass': r.wifi && r.wifi.password, 'copy-name': r.wifi && r.wifi.ssid }[action] ?? r.text;
+  clipboard.writeText(String(value || ''));
+  return true;
+});
+ipcMain.handle('picker-close', () => closePickers());
+
+// A dragged area: read just that part, then show what it found right there on the frozen screen.
 ipcMain.handle('picker-area', async (_e, ci, rect) => {
-  closePickers();
-  showResult({ ok: true, area: true, results: await scanArea(ci, rect) });
+  const results = await scanArea(ci, rect);
+  results.forEach((r) => { r.capture = ci; });
+  lastResults = results;
+  for (const p of pickers) {
+    if (!p.isDestroyed()) p.webContents.send('picker-update', { codes: pickerCodes(results, p.captureIndex), total: results.length, area: true });
+  }
 });
 ipcMain.handle('picker-cancel', () => {
   closePickers();
@@ -518,6 +588,11 @@ app.whenReady().then(() => {
   if (settings.bubble) createBubble();
   screen.on('display-removed', () => { if (bubble) bubble.setBounds({ ...clampToScreen(settings.bubblePos || bubbleDefaultPos()), width: BUBBLE, height: BUBBLE }); });
   const ok = globalShortcut.register(HOTKEY, () => scanAndReport());
+  // Opened by the person: show the window. Started with Windows: just the tray and the button.
+  if (!process.argv.includes(AUTOSTART_ARG)) {
+    win.once('ready-to-show', () => { positionWindow(); showWindow(); });
+    return;
+  }
   tray.displayBalloon({
     iconType: 'info',
     title: t().runningTitle,

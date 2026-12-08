@@ -14,12 +14,18 @@ contextBridge.exposeInMainWorld('qr', {
   toggleLang: () => ipcRenderer.invoke('toggle-lang'),
   onLang: (cb) => ipcRenderer.on('lang', (_e, l) => cb(l)),
   onResult: (cb) => ipcRenderer.on('scan-result', (_e, res) => cb(res)),
+  getHistory: () => ipcRenderer.invoke('get-history'),
+  clearHistory: () => ipcRenderer.invoke('clear-history'),
+  onHistory: (cb) => ipcRenderer.on('history', (_e, h) => cb(h)),
 
   // On-screen picker
   onPickerData: (cb) => ipcRenderer.on('picker-data', (_e, d) => cb(d)),
+  onPickerUpdate: (cb) => ipcRenderer.on('picker-update', (_e, d) => cb(d)),
   pickerChoose: (index) => ipcRenderer.invoke('picker-choose', index),
   pickerArea: (capture, rect) => ipcRenderer.invoke('picker-area', capture, rect),
   pickerCancel: () => ipcRenderer.invoke('picker-cancel'),
+  pickerAct: (index, action) => ipcRenderer.invoke('picker-act', index, action),
+  pickerClose: () => ipcRenderer.invoke('picker-close'),
 
   // Floating scan button
   onBubbleData: (cb) => ipcRenderer.on('bubble-data', (_e, d) => cb(d)),
