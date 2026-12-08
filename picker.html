@@ -1,0 +1,157 @@
+<!doctype html>
+<html data-theme="day" lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:">
+<title>Screen QR Scanner picker</title>
+<style>
+  @font-face { font-family: 'Inter'; src: url('fonts/Inter-600.woff2') format('woff2'); font-weight: 600; }
+  @font-face { font-family: 'Cairo'; src: url('fonts/Cairo-700.woff2') format('woff2'); font-weight: 600; }
+  @font-face { font-family: 'Archivo Black'; src: url('fonts/ArchivoBlack.woff2') format('woff2'); }
+  @font-face { font-family: 'Cairo Heavy'; src: url('fonts/Cairo-900.woff2') format('woff2'); }
+
+  :root { --card: #f5f1e8; --ink: #1f2a3a; --line: #1f2a3a; --acc: #3d5a80; --tag: #d9b46a; --dx: 1; }
+  [data-theme="night"] { --card: #25282f; --ink: #e3e5e9; --line: #454a56; --acc: #6c86c9; --tag: #c9954f; }
+  [dir="rtl"] { --dx: -1; }
+
+  html, body { margin: 0; height: 100%; overflow: hidden; user-select: none; }
+  body { cursor: crosshair; font: 600 14px Inter, Cairo, 'Segoe UI', sans-serif; background: #000; }
+  #shot { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #dim { position: absolute; inset: 0; background: rgba(10, 12, 16, .55); }
+
+  /* A found code: the screenshot shows through bright, with a numbered badge */
+  .code {
+    position: absolute; border: 3px solid var(--tag); border-radius: 8px; cursor: pointer;
+    backdrop-filter: brightness(1.9); box-sizing: content-box; margin: -9px 0 0 -9px; padding: 6px;
+    transition: border-color .1s, box-shadow .1s;
+  }
+  .code:hover, .code.focus { border-color: #fff; box-shadow: 0 0 0 4px var(--acc); }
+  .num {
+    position: absolute; top: -16px; inset-inline-end: -16px; width: 30px; height: 30px; border-radius: 50%;
+    display: grid; place-items: center; background: var(--acc); color: #fff; border: 2px solid var(--line);
+    font: 18px 'Archivo Black', 'Cairo Heavy', sans-serif;
+  }
+  .code:hover .num, .code.focus .num { background: var(--tag); color: #1f2a3a; }
+  .tip {
+    position: absolute; top: calc(100% + 10px); inset-inline-start: -4px; white-space: nowrap; display: none;
+    background: var(--card); color: var(--ink); border: 2px solid var(--line); border-radius: 10px;
+    padding: 4px 10px; box-shadow: calc(3px * var(--dx)) 3px 0 var(--line); max-width: 420px;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  .code:hover .tip, .code.focus .tip { display: block; }
+  .tip b { font-weight: 600; opacity: .7; margin-inline-end: 6px; }
+
+  /* Drag-to-select rectangle */
+  #sel { position: absolute; display: none; border: 2px dashed #fff; outline: 2px solid var(--acc);
+         backdrop-filter: brightness(1.9); pointer-events: none; }
+
+  #hint {
+    position: absolute; top: 18px; left: 50%; transform: translateX(-50%); max-width: 90%;
+    background: var(--card); color: var(--ink); border: 2px solid var(--line); border-radius: 12px;
+    padding: 8px 16px; box-shadow: calc(4px * var(--dx)) 4px 0 var(--line); font-size: 15px;
+    pointer-events: none; text-align: center;
+  }
+  kbd { font: inherit; border: 1.5px solid currentColor; border-radius: 5px; padding: 0 5px; }
+</style>
+<link rel="stylesheet" href="brand/brand.css">
+</head>
+<body>
+  <img id="shot" alt="">
+  <div id="dim"></div>
+  <div id="codes"></div>
+  <div id="sel"></div>
+  <div id="hint"></div>
+<script>
+  const STR = {
+    en: {
+      found: (n) => `Found ${n} codes`,
+      pick: 'Click the one you want',
+      orDrag: 'or drag to select an area',
+      dragOnly: 'Drag to select the area around the code',
+      cancel: '<kbd>Esc</kbd> to cancel',
+      kinds: { link: 'Link', wifi: 'Wi-Fi', text: 'Text', barcode: 'Barcode' },
+    },
+    ar: {
+      // Formal Arabic with correct number agreement.
+      found: (n) => n === 2 ? 'تم العثور على رمزين' : n <= 10 ? `تم العثور على ${n} رموز` : `تم العثور على ${n} رمزًا`,
+      pick: 'انقر على الرمز المطلوب',
+      orDrag: 'أو اسحب لتحديد منطقة',
+      dragOnly: 'اسحب لتحديد المنطقة المحيطة بالرمز',
+      cancel: '<kbd>Esc</kbd> للإلغاء',
+      kinds: { link: 'رابط', wifi: 'واي فاي', text: 'نص', barcode: 'باركود' },
+    },
+  };
+  const $ = (s) => document.querySelector(s);
+  let data = null;
+
+  window.qr.onPickerData((d) => {
+    data = d;
+    const s = STR[d.lang] || STR.en;
+    const root = document.documentElement;
+    root.lang = d.lang; root.dir = d.lang === 'ar' ? 'rtl' : 'ltr'; root.dataset.theme = d.theme;
+    $('#shot').src = d.image;
+
+    const parts = [];
+    if (d.codes.length) parts.push(d.total > 1 ? s.found(d.total) : '', s.pick, s.orDrag);
+    else parts.push(s.dragOnly);
+    parts.push(s.cancel);
+    $('#hint').innerHTML = parts.filter(Boolean).join(' · ');
+
+    const wrap = $('#codes');
+    wrap.replaceChildren();
+    for (const c of d.codes) {
+      const el = document.createElement('div');
+      el.className = 'code';
+      Object.assign(el.style, {
+        left: c.box.x * 100 + '%', top: c.box.y * 100 + '%',
+        width: c.box.w * 100 + '%', height: c.box.h * 100 + '%',
+      });
+      const num = document.createElement('span');
+      num.className = 'num'; num.textContent = c.number;
+      const tip = document.createElement('span');
+      tip.className = 'tip';
+      const kind = document.createElement('b'); kind.textContent = s.kinds[c.kind] || '';
+      const label = document.createElement('bdi'); label.textContent = c.label;
+      tip.append(kind, label);
+      el.append(num, tip);
+      el.addEventListener('mousedown', (e) => e.stopPropagation());
+      el.addEventListener('click', () => window.qr.pickerChoose(c.index));
+      wrap.appendChild(el);
+    }
+  });
+
+  // Number keys pick a code; Esc or right-click cancels.
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') return window.qr.pickerCancel();
+    const n = parseInt(e.key, 10);
+    const c = data && data.codes.find((x) => x.number === n);
+    if (c) window.qr.pickerChoose(c.index);
+  });
+  document.addEventListener('contextmenu', (e) => { e.preventDefault(); window.qr.pickerCancel(); });
+
+  // Drag a rectangle to scan just that area.
+  let start = null;
+  const sel = $('#sel');
+  document.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    start = { x: e.clientX, y: e.clientY };
+  });
+  document.addEventListener('mousemove', (e) => {
+    if (!start) return;
+    const x = Math.min(start.x, e.clientX), y = Math.min(start.y, e.clientY);
+    const w = Math.abs(e.clientX - start.x), h = Math.abs(e.clientY - start.y);
+    if (w < 6 && h < 6) return;
+    Object.assign(sel.style, { display: 'block', left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+  });
+  document.addEventListener('mouseup', (e) => {
+    if (!start || !data) return;
+    const W = innerWidth, H = innerHeight;
+    const x = Math.min(start.x, e.clientX), y = Math.min(start.y, e.clientY);
+    const w = Math.abs(e.clientX - start.x), h = Math.abs(e.clientY - start.y);
+    start = null;
+    if (w < 12 || h < 12) { sel.style.display = 'none'; return; }
+    window.qr.pickerArea(data.capture, { x: x / W, y: y / H, w: w / W, h: h / H });
+  });
+</script>
+</body>
+</html>

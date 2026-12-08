@@ -4,3 +4,6 @@ out/
 *.log
 .DS_Store
 Thumbs.db
+
+# Company brand trial (logo is the company's trademark; not for the public repo)
+brand/

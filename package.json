@@ -1,6 +1,6 @@
 {
   "name": "qr-screen-scan",
-  "version": "1.1.1",
+  "version": "1.3.0",
   "description": "Windows tray app that scans QR codes anywhere on your screen and asks before opening links",
   "main": "main.js",
   "scripts": {
@@ -23,7 +23,7 @@
     "electron"
   ],
   "dependencies": {
-    "jsqr": "^1.4.0"
+    "zxing-wasm": "^2.2.4"
   },
   "devDependencies": {
     "electron": "^39.0.0",
@@ -41,7 +41,10 @@
       "decode.js",
       "icon.js",
       "index.html",
+      "picker.html",
+      "bubble.html",
       "icon.png",
+      "brand/**",
       "fonts/**",
       "package.json"
     ],
@@ -71,7 +74,13 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Screen QR Scanner",
-      "artifactName": "Screen-QR-Scanner-Setup-${version}.${ext}"
+      "artifactName": "Screen-QR-Scanner-Setup-${version}.${ext}",
+      "multiLanguageInstaller": true,
+      "installerLanguages": [
+        "ar_SA",
+        "en_US"
+      ],
+      "displayLanguageSelector": false
     },
     "portable": {
       "artifactName": "Screen-QR-Scanner-Portable-${version}.${ext}"

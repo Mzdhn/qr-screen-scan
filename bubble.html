@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>Screen QR Scanner button</title>
+<style>
+  :root { --card: #f5f1e8; --line: #1f2a3a; --acc: #3d5a80; }
+  :root[data-theme="night"] { --card: #25282f; --line: #454a56; --acc: #6c86c9; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none; }
+  /* Bold pop: a chunky tile with a hard offset shadow that "presses" on click */
+  #btn {
+    position: absolute; left: 4px; top: 4px; width: 48px; height: 48px; box-sizing: border-box;
+    background: var(--card); border: 2.5px solid var(--line); border-radius: 14px;
+    box-shadow: 4px 4px 0 var(--line); display: grid; place-items: center; cursor: pointer;
+    transition: transform .08s, box-shadow .08s;
+  }
+  #btn:hover { border-color: var(--acc); box-shadow: 4px 4px 0 var(--acc); }
+  #btn.down { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--line); }
+  #btn.drag { cursor: grabbing; transform: none; }
+  #btn img { width: 30px; height: 30px; pointer-events: none; image-rendering: pixelated; }
+</style>
+<link rel="stylesheet" href="brand/brand.css">
+</head>
+<body>
+  <div id="btn"><img id="icon" alt=""></div>
+<script>
+  const btn = document.getElementById('btn');
+  let start = null, dragging = false;
+
+  window.qr.onBubbleData((d) => {
+    document.getElementById('icon').src = d.icon;
+    document.documentElement.dataset.theme = d.theme;
+    btn.title = d.tip;
+  });
+  window.qr.onTheme((t) => { document.documentElement.dataset.theme = t; });
+
+  // A click scans; a press that moves more than a few pixels drags the button instead.
+  btn.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    btn.setPointerCapture(e.pointerId);
+    start = { x: e.clientX, y: e.clientY }; dragging = false;
+    btn.classList.add('down');
+    window.qr.bubbleDragStart();
+  });
+  btn.addEventListener('pointermove', (e) => {
+    if (!start) return;
+    // Before the drag starts the window hasn't moved, so window coordinates are enough here;
+    // while dragging, the main process follows the real cursor.
+    if (!dragging && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 5) {
+      dragging = true; btn.classList.remove('down'); btn.classList.add('drag');
+    }
+    if (dragging) window.qr.bubbleDrag();
+  });
+  btn.addEventListener('pointerup', () => {
+    if (!start) return;
+    start = null; btn.classList.remove('down', 'drag');
+    if (dragging) window.qr.bubbleDragEnd(); else window.qr.scan();
+  });
+  btn.addEventListener('contextmenu', (e) => { e.preventDefault(); window.qr.bubbleMenu(); });
+</script>
+</body>
+</html>

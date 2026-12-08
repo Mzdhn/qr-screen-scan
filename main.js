@@ -11,14 +11,53 @@ const HOTKEY = 'CommandOrControl+Shift+Q';
 const HOTKEY_LABEL = 'Ctrl+Shift+Q';
 const WIN_W = 380;
 const WIN_H = 540;
-let win, tray;
+let win, tray, bubble;
+const BUBBLE = 56; // floating button window size
 let quitting = false;
 let scanning = false;
 
 // ---- Theme: 'auto' follows Windows; 'day' / 'night' are fixed choices ----
 const BG = { day: '#e7e1d4', night: '#1b1d22' };
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
-let settings = { theme: 'auto' };
+let settings = { theme: 'auto', lang: 'ar', bubble: true, bubblePos: null }; // Arabic first; English is one click away
+
+// ---- Language: 'auto' follows Windows; 'ar' / 'en' are fixed choices ----
+const T = {
+  en: {
+    scan: 'Scan screen', area: 'Select area', show: 'Show window', startup: 'Start with Windows',
+    theme: 'Theme', auto: 'Auto (match Windows)', day: 'Day', night: 'Night',
+    language: 'Language', quit: 'Quit', bubble: 'Floating scan button',
+    bubbleTip: 'Click to scan · drag to move · right-click for menu',
+    tooltip: (hk) => `Screen QR Scanner — click to scan (${hk})`,
+    runningTitle: 'Screen QR Scanner is running',
+    runningBody: (hk) => `Click the tray icon or press ${hk} to scan your screen.`,
+    runningNoHotkey: 'Click the tray icon to scan your screen. (The shortcut is used by another app.)',
+  },
+  ar: {
+    scan: 'امسح الشاشة', area: 'تحديد منطقة', show: 'إظهار النافذة', startup: 'التشغيل مع بدء ويندوز',
+    theme: 'المظهر', auto: 'تلقائي (حسب ويندوز)', day: 'نهاري', night: 'ليلي',
+    language: 'اللغة', quit: 'خروج', bubble: 'زر المسح العائم',
+    bubbleTip: 'انقر للمسح · اسحب للتحريك · انقر بزر الفأرة الأيمن للقائمة',
+    tooltip: (hk) => `ماسح QR — انقر للمسح (${hk})`,
+    runningTitle: 'ماسح QR يعمل الآن',
+    runningBody: (hk) => `انقر على الأيقونة أو اضغط ${hk} لمسح الشاشة.`,
+    runningNoHotkey: 'انقر على الأيقونة لمسح الشاشة. (الاختصار مستخدم من تطبيق آخر.)',
+  },
+};
+function effectiveLang() {
+  if (settings.lang === 'ar' || settings.lang === 'en') return settings.lang;
+  const sys = [...(app.getPreferredSystemLanguages?.() || []), app.getLocale()];
+  return sys.some((l) => /^ar\b/i.test(l || '')) ? 'ar' : 'en';
+}
+const t = () => T[effectiveLang()];
+function setLang(pref) {
+  settings.lang = pref;
+  saveSettings();
+  if (tray) tray.setToolTip(t().tooltip(HOTKEY_LABEL));
+  buildTrayMenu();
+  if (win) win.webContents.send('lang', effectiveLang());
+  sendBubbleData();
+}
 function loadSettings() {
   try { settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch {}
 }
@@ -41,6 +80,7 @@ function applyTheme() {
     win.setBackgroundColor(BG[t]);
     win.webContents.send('theme', t);
   }
+  if (bubble) bubble.webContents.send('theme', t);
 }
 
 // Only one copy runs; launching again just shows the existing window.
@@ -79,14 +119,10 @@ function createWindow() {
 }
 
 // Place the panel in the corner next to the tray, like a flyout.
+// Centre the panel on the screen the mouse is on, where the person is looking.
 function positionWindow() {
-  const anchor = tray ? tray.getBounds() : null;
-  const display = anchor && anchor.width
-    ? screen.getDisplayMatching(anchor)
-    : screen.getPrimaryDisplay();
-  const wa = display.workArea;
-  const m = 12;
-  win.setPosition(wa.x + wa.width - WIN_W - m, wa.y + wa.height - WIN_H - m);
+  const wa = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  win.setPosition(Math.round(wa.x + (wa.width - WIN_W) / 2), Math.round(wa.y + (wa.height - WIN_H) / 2));
 }
 
 function showWindow() {
@@ -105,7 +141,7 @@ function loginItemOptions() {
 
 function createTray() {
   tray = new Tray(makeIcon(32));
-  tray.setToolTip(`Screen QR Scanner — click to scan (${HOTKEY_LABEL})`);
+  tray.setToolTip(t().tooltip(HOTKEY_LABEL));
   buildTrayMenu();
   tray.on('click', () => scanAndReport());
   tray.on('double-click', () => showWindow());
@@ -113,31 +149,105 @@ function createTray() {
 
 function buildTrayMenu() {
   if (!tray) return;
+  tray.setContextMenu(Menu.buildFromTemplate(menuTemplate()));
+}
+
+function menuTemplate() {
+  const s = t();
   const themeItem = (label, value) => ({
     label, type: 'radio', checked: settings.theme === value, click: () => setTheme(value),
   });
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: `Scan screen\t${HOTKEY_LABEL}`, click: () => scanAndReport() },
-    { label: 'Show window', click: () => showWindow() },
+  const langItem = (label, value) => ({
+    label, type: 'radio', checked: settings.lang === value, click: () => setLang(value),
+  });
+  return [
+    { label: `${s.scan}\t${HOTKEY_LABEL}`, click: () => scanAndReport() },
+    { label: s.area, click: () => selectArea() },
+    { label: s.show, click: () => showWindow() },
     { type: 'separator' },
+    { label: s.bubble, type: 'checkbox', checked: settings.bubble, click: (item) => setBubble(item.checked) },
     {
-      label: 'Start with Windows',
+      label: s.startup,
       type: 'checkbox',
       checked: app.getLoginItemSettings(loginItemOptions()).openAtLogin,
       click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked, ...loginItemOptions() }),
     },
     {
-      label: 'Theme',
-      submenu: [
-        themeItem('Auto (match Windows)', 'auto'),
-        themeItem('Day', 'day'),
-        themeItem('Night', 'night'),
-      ],
+      label: s.theme,
+      submenu: [themeItem(s.auto, 'auto'), themeItem(s.day, 'day'), themeItem(s.night, 'night')],
+    },
+    {
+      label: s.language,
+      // Language names stay in their own language so anyone can find theirs.
+      submenu: [langItem(s.auto, 'auto'), langItem('العربية', 'ar'), langItem('English', 'en')],
     },
     { type: 'separator' },
-    { label: 'Quit', click: () => { quitting = true; app.quit(); } },
-  ]));
+    { label: s.quit, click: () => { quitting = true; app.quit(); } },
+  ];
 }
+
+// ---- Floating scan button: a small always-on-top tile; click = scan ----
+function bubbleDefaultPos() {
+  const wa = screen.getPrimaryDisplay().workArea;
+  return { x: wa.x + wa.width - BUBBLE - 16, y: wa.y + Math.round(wa.height * 0.62) };
+}
+// Keep the button fully on some screen, even after monitors change.
+function clampToScreen(p) {
+  const wa = screen.getDisplayNearestPoint({ x: p.x + BUBBLE / 2, y: p.y + BUBBLE / 2 }).workArea;
+  return {
+    x: Math.min(Math.max(p.x, wa.x), wa.x + wa.width - BUBBLE),
+    y: Math.min(Math.max(p.y, wa.y), wa.y + wa.height - BUBBLE),
+  };
+}
+function sendBubbleData() {
+  if (!bubble) return;
+  bubble.webContents.send('bubble-data', {
+    icon: makeIcon(64).toDataURL(), theme: effectiveTheme(), tip: t().bubbleTip,
+  });
+}
+function createBubble() {
+  if (bubble) return;
+  const pos = clampToScreen(settings.bubblePos || bubbleDefaultPos());
+  bubble = new BrowserWindow({
+    ...pos, width: BUBBLE, height: BUBBLE,
+    frame: false, transparent: true, resizable: false, maximizable: false, minimizable: false,
+    fullscreenable: false, skipTaskbar: true, focusable: false, hasShadow: false, show: false,
+    title: 'Screen QR Scanner button',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+  });
+  bubble.setAlwaysOnTop(true, 'status');
+  // Leave the button out of screenshots so it never hides a code underneath.
+  bubble.setContentProtection(true);
+  bubble.loadFile(path.join(__dirname, 'bubble.html'));
+  bubble.webContents.on('did-finish-load', () => { sendBubbleData(); bubble.showInactive(); });
+  bubble.on('closed', () => { bubble = null; });
+}
+function setBubble(on) {
+  settings.bubble = on;
+  saveSettings();
+  if (on) createBubble(); else if (bubble) bubble.destroy();
+  buildTrayMenu();
+}
+let dragFrom = null;
+ipcMain.on('bubble-drag-start', () => {
+  if (!bubble) return;
+  const [x, y] = bubble.getPosition();
+  dragFrom = { x, y, cursor: screen.getCursorScreenPoint() };
+});
+ipcMain.on('bubble-drag', () => {
+  if (!bubble || !dragFrom) return;
+  const c = screen.getCursorScreenPoint();
+  bubble.setBounds({ x: dragFrom.x + c.x - dragFrom.cursor.x, y: dragFrom.y + c.y - dragFrom.cursor.y, width: BUBBLE, height: BUBBLE });
+});
+ipcMain.on('bubble-drag-end', () => {
+  if (!bubble) return;
+  const [x, y] = bubble.getPosition();
+  const p = clampToScreen({ x, y });
+  bubble.setBounds({ ...p, width: BUBBLE, height: BUBBLE });
+  settings.bubblePos = p;
+  saveSettings();
+});
+ipcMain.on('bubble-menu', () => Menu.buildFromTemplate(menuTemplate()).popup({ window: bubble }));
 
 function webUrl(text) {
   try {
@@ -152,7 +262,7 @@ function parseWifi(text) {
     const m = text.match(new RegExp(`[:;]${k}:((?:\\\\.|[^;])*)`, 'i'));
     return m ? m[1].replace(/\\(.)/g, '$1') : '';
   };
-  return { ssid: field('S'), password: field('P'), security: field('T') || 'Open' };
+  return { ssid: field('S'), password: field('P'), security: field('T') || '' };
 }
 
 // Describe a decoded code so the UI can show it (and any warnings) inline.
@@ -160,10 +270,10 @@ function analyze(text) {
   const u = webUrl(text);
   if (u) {
     const warnings = [];
-    if (u.protocol === 'http:') warnings.push('Not secure (http)');
-    if (u.hostname.split('.').some((p) => p.startsWith('xn--')))
-      warnings.push('Look-alike characters in site name');
-    if (u.username || u.password) warnings.push('Hidden login in link');
+    // Codes, translated by the page into the current language.
+    if (u.protocol === 'http:') warnings.push('http');
+    if (u.hostname.split('.').some((p) => p.startsWith('xn--'))) warnings.push('lookalike');
+    if (u.username || u.password) warnings.push('login');
     return { kind: 'link', text, host: u.hostname.replace(/^www\./, ''), warnings };
   }
   const wifi = parseWifi(text);
@@ -173,59 +283,205 @@ function analyze(text) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Capture every monitor at full resolution and decode all QR codes found.
-async function scanScreen() {
-  const wasVisible = win && win.isVisible();
-  // Hide our own window so it doesn't cover anything on screen.
-  if (wasVisible) { win.hide(); await sleep(250); }
+// ---- Capture and decode ----
+// The last screenshots stay in memory so a dragged area can be re-scanned.
+let lastCaptures = []; // [{ image: NativeImage, display }]
+let lastResults = [];
+let panelWasVisible = false;
+let pickers = [];
 
-  try {
-    const displays = screen.getAllDisplays();
-    let maxW = 0, maxH = 0;
-    for (const d of displays) {
-      maxW = Math.max(maxW, Math.round(d.size.width * d.scaleFactor));
-      maxH = Math.max(maxH, Math.round(d.size.height * d.scaleFactor));
-    }
-    const sources = await desktopCapturer.getSources({
-      types: ['screen'],
-      thumbnailSize: { width: maxW, height: maxH },
-    });
+// Screenshot every monitor (with our panel hidden) and decode all QR codes.
+async function capture() {
+  panelWasVisible = !!(win && win.isVisible());
+  if (panelWasVisible) { win.hide(); await sleep(250); }
 
-    const results = [];
-    const seen = new Set();
-    sources.forEach((src, i) => {
-      const img = src.thumbnail;
-      const { width, height } = img.getSize();
-      if (!width || !height) return;
-      const found = decodeAll(img.toBitmap(), width, height); // BGRA on Windows
-      for (const text of found) {
-        if (seen.has(text)) continue;
-        seen.add(text);
-        results.push({ ...analyze(text), screen: sources.length > 1 ? `Screen ${i + 1}` : null });
-      }
-    });
-    return { ok: true, results };
-  } catch (err) {
-    return { ok: false, error: String((err && err.message) || err) };
-  } finally {
-    if (wasVisible) showWindow();
+  const displays = screen.getAllDisplays();
+  let maxW = 0, maxH = 0;
+  for (const d of displays) {
+    maxW = Math.max(maxW, Math.round(d.size.width * d.scaleFactor));
+    maxH = Math.max(maxH, Math.round(d.size.height * d.scaleFactor));
   }
+  const sources = await desktopCapturer.getSources({
+    types: ['screen'],
+    thumbnailSize: { width: maxW, height: maxH },
+  });
+  lastCaptures = sources
+    .map((src, i) => ({
+      image: src.thumbnail,
+      display: displays.find((d) => String(d.id) === String(src.display_id)) || displays[i] || screen.getPrimaryDisplay(),
+    }))
+    .filter((c) => !c.image.isEmpty());
+
+  const results = [];
+  const seen = new Set();
+  for (let ci = 0; ci < lastCaptures.length; ci++) {
+    const { width, height } = lastCaptures[ci].image.getSize();
+    for (const f of await decodeAll(lastCaptures[ci].image.toBitmap(), width, height)) { // BGRA on Windows
+      if (seen.has(f.data)) continue;
+      seen.add(f.data);
+      results.push(describe(f, ci));
+    }
+  }
+  // Number codes in reading order: by screen, then row, then across the row
+  // (right to left in Arabic, left to right in English).
+  const rtl = effectiveLang() === 'ar';
+  results.sort((a, b) => {
+    if (a.capture !== b.capture) return a.capture - b.capture;
+    const ay = a.box.y + a.box.h / 2, by = b.box.y + b.box.h / 2;
+    const sameRow = Math.abs(ay - by) < Math.max(a.box.h, b.box.h) / 2;
+    if (!sameRow) return ay - by;
+    return rtl ? b.box.x - a.box.x : a.box.x - b.box.x;
+  });
+  lastResults = results;
+  return results;
 }
 
-// Used by the tray and hotkey: scan, then only pop up if something was found.
-async function scanAndReport() {
-  if (scanning) return;
+// A decoded code plus where it is (as fractions of its screen) and a small picture of it.
+function describe(found, ci) {
+  const cap = lastCaptures[ci];
+  const { width, height } = cap.image.getSize();
+  const b = found.box;
+  const info = analyze(found.data);
+  if (found.barcode && info.kind === 'text') info.kind = 'barcode'; // product number etc.
+  return {
+    ...info,
+    screen: lastCaptures.length > 1 ? ci + 1 : null,
+    capture: ci,
+    box: { x: b.x0 / width, y: b.y0 / height, w: (b.x1 - b.x0) / width, h: (b.y1 - b.y0) / height },
+    thumb: thumbnail(cap.image, b),
+  };
+}
+
+function thumbnail(img, b) {
+  const { width, height } = img.getSize();
+  const pad = Math.round(Math.max(b.x1 - b.x0, b.y1 - b.y0) * 0.08) + 4;
+  const x = Math.max(0, b.x0 - pad), y = Math.max(0, b.y0 - pad);
+  const w = Math.min(width - x, b.x1 - b.x0 + pad * 2), h = Math.min(height - y, b.y1 - b.y0 + pad * 2);
+  if (w < 2 || h < 2) return null;
+  return img.crop({ x, y, width: w, height: h }).resize({ width: 128, height: 128, quality: 'best' }).toDataURL();
+}
+
+// Decode only the dragged area, enlarged so small or soft codes read better.
+async function scanArea(ci, r) {
+  const cap = lastCaptures[ci];
+  if (!cap) return [];
+  const { width, height } = cap.image.getSize();
+  const x = Math.max(0, Math.round(r.x * width)), y = Math.max(0, Math.round(r.y * height));
+  const w = Math.min(width - x, Math.round(r.w * width)), h = Math.min(height - y, Math.round(r.h * height));
+  if (w < 8 || h < 8) return [];
+  const crop = cap.image.crop({ x, y, width: w, height: h });
+  const scale = Math.min(4, 900 / Math.min(w, h));
+  const attempts = scale > 1.2
+    ? [crop.resize({ width: Math.round(w * scale), height: Math.round(h * scale), quality: 'best' }), crop]
+    : [crop];
+  for (const img of attempts) {
+    const s = img.getSize();
+    const found = await decodeAll(img.toBitmap(), s.width, s.height);
+    if (!found.length) continue;
+    const seen = new Set();
+    return found
+      .filter((f) => !seen.has(f.data) && seen.add(f.data))
+      .map((f) => describe({
+        data: f.data, barcode: f.barcode,
+        box: { // back to screenshot pixels
+          x0: x + Math.floor((f.box.x0 / s.width) * w), y0: y + Math.floor((f.box.y0 / s.height) * h),
+          x1: x + Math.ceil((f.box.x1 / s.width) * w), y1: y + Math.ceil((f.box.y1 / s.height) * h),
+        },
+      }, ci));
+  }
+  return [];
+}
+
+function showResult(res) {
+  win.webContents.send('scan-result', res);
+  positionWindow();
+  showWindow();
+  return res;
+}
+
+// One scan from the tray, the hotkey or the panel. Several codes: let the person
+// point at the one they mean. One or none: show it in the panel straight away.
+async function scanFlow({ pickAlways = false } = {}) {
+  if (scanning) return { busy: true };
   scanning = true;
   try {
-    const res = await scanScreen();
-    win.webContents.send('scan-result', res);
-    showWindow();
+    let results;
+    try {
+      results = await capture();
+    } catch (err) {
+      return showResult({ ok: false, error: String((err && err.message) || err) });
+    }
+    if (pickAlways || results.length > 1) {
+      openPickers(results, pickAlways);
+      return { picking: true };
+    }
+    return showResult({ ok: true, results });
   } finally {
     scanning = false;
   }
 }
+const scanAndReport = () => scanFlow();
+const selectArea = () => scanFlow({ pickAlways: true });
 
-ipcMain.handle('scan', () => scanScreen());
+// ---- On-screen picker: one full-screen window per monitor over a frozen screenshot ----
+function openPickers(results, areaMode) {
+  closePickers();
+  lastCaptures.forEach((cap, ci) => {
+    const b = cap.display.bounds;
+    const p = new BrowserWindow({
+      x: b.x, y: b.y, width: b.width, height: b.height,
+      frame: false, resizable: false, movable: false, minimizable: false, maximizable: false,
+      fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, show: false,
+      enableLargerThanScreen: true, backgroundColor: '#000000', title: 'Screen QR Scanner picker',
+      webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+    });
+    p.setAlwaysOnTop(true, 'screen-saver');
+    p.loadFile(path.join(__dirname, 'picker.html'));
+    p.webContents.once('did-finish-load', () => {
+      p.webContents.send('picker-data', {
+        capture: ci,
+        image: 'data:image/jpeg;base64,' + cap.image.toJPEG(90).toString('base64'),
+        total: results.length,
+        areaMode,
+        lang: effectiveLang(),
+        theme: effectiveTheme(),
+        codes: results.map((r, i) => ({ r, i })).filter(({ r }) => r.capture === ci).map(({ r, i }) => ({
+          index: i, number: i + 1, box: r.box, kind: r.kind,
+          label: r.kind === 'link' ? r.host : r.kind === 'wifi' ? (r.wifi.ssid || 'Wi-Fi') : r.text.slice(0, 48),
+        })),
+      });
+      p.setBounds(b);
+      p.show();
+      // Focus the picker under the mouse so Esc and number keys work there.
+      const cur = screen.getCursorScreenPoint();
+      if (cur.x >= b.x && cur.x < b.x + b.width && cur.y >= b.y && cur.y < b.y + b.height) p.focus();
+    });
+    p.on('closed', () => { pickers = pickers.filter((w) => w !== p); });
+    pickers.push(p);
+  });
+}
+
+function closePickers() {
+  for (const p of pickers) if (!p.isDestroyed()) p.destroy();
+  pickers = [];
+}
+
+ipcMain.handle('picker-choose', (_e, index) => {
+  const chosen = lastResults[index];
+  closePickers();
+  if (chosen) showResult({ ok: true, results: [chosen] });
+});
+ipcMain.handle('picker-area', async (_e, ci, rect) => {
+  closePickers();
+  showResult({ ok: true, area: true, results: await scanArea(ci, rect) });
+});
+ipcMain.handle('picker-cancel', () => {
+  closePickers();
+  if (panelWasVisible) showWindow();
+});
+
+ipcMain.handle('scan', () => scanFlow());
+ipcMain.handle('select-area', () => selectArea());
 
 ipcMain.handle('copy', (_e, text) => { clipboard.writeText(String(text)); return true; });
 
@@ -241,6 +497,12 @@ ipcMain.handle('open', async (_e, text) => {
 
 ipcMain.handle('hide', () => win.hide());
 ipcMain.handle('get-theme', () => effectiveTheme());
+ipcMain.handle('get-lang', () => effectiveLang());
+// The panel's ع / EN button: switch to the other language.
+ipcMain.handle('toggle-lang', () => {
+  setLang(effectiveLang() === 'ar' ? 'en' : 'ar');
+  return effectiveLang();
+});
 // The panel's sun/moon button: switch to the opposite of what's showing now.
 ipcMain.handle('toggle-theme', () => {
   setTheme(effectiveTheme() === 'night' ? 'day' : 'night');
@@ -253,13 +515,13 @@ app.whenReady().then(() => {
   nativeTheme.on('updated', () => { if (settings.theme === 'auto') applyTheme(); });
   createWindow();
   createTray();
+  if (settings.bubble) createBubble();
+  screen.on('display-removed', () => { if (bubble) bubble.setBounds({ ...clampToScreen(settings.bubblePos || bubbleDefaultPos()), width: BUBBLE, height: BUBBLE }); });
   const ok = globalShortcut.register(HOTKEY, () => scanAndReport());
   tray.displayBalloon({
     iconType: 'info',
-    title: 'Screen QR Scanner is running',
-    content: ok
-      ? `Click the tray icon or press ${HOTKEY_LABEL} to scan your screen.`
-      : 'Click the tray icon to scan your screen. (Hotkey is in use by another app.)',
+    title: t().runningTitle,
+    content: ok ? t().runningBody(HOTKEY_LABEL) : t().runningNoHotkey,
   });
 });
 
