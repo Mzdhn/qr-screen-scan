@@ -4,26 +4,29 @@
 
 <p align="center">Scan any QR code that's on your PC screen — and always get asked before a link opens.</p>
 
-A small Windows tray app. See a QR code in a video, a stream, a Discord message, a PDF or a web page?
-Press **Ctrl+Shift+Q** and it reads every QR code visible on all of your monitors.
+A small Windows app. See a QR code in a video, a stream, a Discord message, a PDF or a web page?
+Click the floating scan button (or press **Ctrl+Shift+Q**): the screen freezes, every code gets a number,
+and **Open** and **Copy** appear right on the code you point at.
 
-![Screen QR Scanner in day and night themes](docs/preview.png)
+![Screen QR Scanner: open or copy right on the code, history in day and night themes](docs/preview.png)
 
 ## Features
 
-- **Lives in the system tray** — click the tray icon or press **Ctrl+Shift+Q** from anywhere to scan.
-- **Scans all monitors** at full resolution, and finds **several QR codes at once**.
-- **Nothing opens without your click.** Each code gets a card showing the site name and full address,
-  with big **Open site** and **Copy link** buttons. Warning tags flag:
+- **One click to scan.** A small floating button sits on the edge of your screen (drag it anywhere,
+  right-click it for the menu), or press **Ctrl+Shift+Q** from anywhere. Scans all monitors at full resolution.
+- **Act right on the code.** The screen freezes and each code gets a number. Point at a code and its
+  buttons appear in its middle: **Open site** and **Copy** for links, **Copy password** for Wi-Fi,
+  **Copy number** for barcodes. Nothing opens without your click.
+- **Safety check above every link**: the site name, the full address, and a tag for:
   - insecure `http://` links
   - look-alike site names (special characters imitating another site)
   - links hiding a username/password part
-- **Wi-Fi codes** show the network name with a **Copy password** button; plain text can be copied.
-- **No QR code detected?** It tells you, with tips (zoom in, show the whole code, pause the video).
-- **Day and Night themes** — follows your Windows light/dark setting, or pick one with the sun/moon button
-  or the tray menu.
-- Optional **Start with Windows** (right-click the tray icon). Closing the panel keeps it running in the tray.
-- Runs fully offline — nothing is uploaded anywhere.
+- **Drag to select an area** when a code is small or crowded; the codes it finds show up right there.
+- **Reads more than QR**: Micro QR, Data Matrix, Aztec, and product barcodes (EAN, UPC, Code 128).
+- **History** of your last 30 codes in the app window, with a picture of each code. Stays on your PC.
+- **Arabic and English** (Arabic by default), **Day and Night themes**.
+- **Starts with Windows**, quietly in the tray. Turn it off from the tray menu if you like.
+- Runs fully offline: nothing is uploaded anywhere.
 
 ## Download
 
@@ -37,13 +40,8 @@ Get the latest version from the **[Releases page](https://github.com/Mzdhn/qr-sc
 > **"Windows protected your PC"?** The app isn't code-signed (certificates cost money), so SmartScreen may warn
 > the first time. Click **More info → Run anyway**. The full source is right here if you'd rather build it yourself.
 
-Once it's running, look for the icon in your system tray (you may need to click the **^** arrow next to the clock).
-
-- **Floating button:** a small scan button sits on the edge of your screen. Click it to scan, drag it anywhere, right-click it for the menu. Hide it from the tray menu if you don't want it.
-- **Scan, then act on the code itself:** the screen freezes and each code gets a number. Point at the code you want: **Open** and **Copy** appear right on it, with the site name and a safety check above. Or drag a box around a code to read just that area.
-- **History:** the window keeps your last 30 codes; scroll down under the scan button to see them.
-- **Shortcut:** `Ctrl + Shift + Q` scans from anywhere.
-- **Language:** Arabic by default; switch to English with the **EN** button or from the tray menu.
+Once it's running, look for the floating scan button on the right edge of your screen, and the icon in your
+system tray (you may need to click the **^** arrow next to the clock).
 
 ## Run from source
 
@@ -64,11 +62,13 @@ To build the Windows installer and portable exe yourself: `npm run dist` (output
 
 ## How it works
 
-The app captures each screen with Electron's `desktopCapturer`, then decodes QR codes with
-[jsQR](https://github.com/cozmo/jsQR). To find more than one code, it blanks out each code it
-finds and searches again. Links are opened in your default browser only after you confirm.
+The app captures each screen with Electron's `desktopCapturer`, then decodes every code on it with
+[zxing-wasm](https://github.com/Sec-ant/zxing-wasm) (the ZXing C++ reader compiled to WebAssembly).
+The frozen screenshot is shown full screen with each code marked, and links open in your default browser
+only when you press **Open site**.
 
 ## License
 
-[MIT](LICENSE). Bundled fonts: [Archivo Black](https://github.com/Omnibus-Type/ArchivoBlack) and
-[Inter](https://github.com/rsms/inter), both under the SIL Open Font License (see `fonts/`).
+[MIT](LICENSE). Bundled fonts: [Archivo Black](https://github.com/Omnibus-Type/ArchivoBlack),
+[Inter](https://github.com/rsms/inter) and [Cairo](https://github.com/Gue3bara/Cairo), all under the
+SIL Open Font License (see `fonts/`).
