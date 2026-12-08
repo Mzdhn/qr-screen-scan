@@ -277,6 +277,53 @@ function parseWifi(text) {
   return { ssid: field('S'), password: field('P'), security: field('T') || '' };
 }
 
+// Official sites whose certificate/licence links can be trusted. A link that only
+// looks like one of them (similar name, a copied page path, a fake "gov") is flagged as forged.
+const OFFICIAL = [
+  { domain: 'alriyadh.gov.sa', ar: 'أمانة الرياض', en: 'Riyadh Municipality', names: ['alriyadh', 'riyadh'] },
+];
+const OFFICIAL_PATHS = /BuildingLicense|DisplayLicenseDetails|OccupancyCertificate/i;
+
+function levenshtein(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  }
+  return d[a.length][b.length];
+}
+
+// Returns { official } for a real official site, { fake } for an imitation, or {}.
+function officialCheck(u) {
+  const host = u.hostname.toLowerCase().replace(/\.$/, '');
+  for (const o of OFFICIAL) {
+    if (host === o.domain || host.endsWith('.' + o.domain)) return { official: { ar: o.ar, en: o.en } };
+  }
+  // Undo the usual disguises: punycode look-alikes, accents, Cyrillic letters, digits for letters, dashes.
+  let shown = host;
+  try { shown = require('node:url').domainToUnicode(host) || host; } catch {}
+  const skel = shown.normalize('NFKD').replace(/[̀-ͯ]/g, '')
+    .replace(/[Ѐ-ӿ]/g, (c) => ({ 'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'у': 'y', 'х': 'x', 'і': 'i', 'ӏ': 'l' }[c] || c))
+    .replace(/[0134578]/g, (c) => ({ 0: 'o', 1: 'l', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b' }[c]))
+    .replace(/[-_]/g, '');
+  const flat = skel.replace(/\./g, '');
+  // Is some piece of the name within 2 letters of an official name?
+  const near = (n) => {
+    for (let len = n.length - 2; len <= n.length + 2; len++) {
+      for (let i = 0; i + len <= flat.length; i++) if (len > 3 && levenshtein(flat.slice(i, i + len), n) <= 2) return true;
+    }
+    return false;
+  };
+  for (const o of OFFICIAL) {
+    if (o.names.some((n) => flat.includes(n) || (n.length >= 6 && near(n)))) return { fake: { ar: o.ar, en: o.en } };
+  }
+  if (OFFICIAL_PATHS.test(u.pathname)) return { fake: OFFICIAL.length === 1 ? { ar: OFFICIAL[0].ar, en: OFFICIAL[0].en } : null };
+  // Pretends to be a Saudi government site without being one.
+  const realGov = /\.gov(\.[a-z]{2})?$/.test(host);
+  if (!realGov && (/(^|[.-])gov([.-]|$)/.test(host) || flat.includes('govsa'))) return { fake: null };
+  return {};
+}
+
 // Describe a decoded code so the UI can show it (and any warnings) inline.
 function analyze(text) {
   const u = webUrl(text);
@@ -286,7 +333,9 @@ function analyze(text) {
     if (u.protocol === 'http:') warnings.push('http');
     if (u.hostname.split('.').some((p) => p.startsWith('xn--'))) warnings.push('lookalike');
     if (u.username || u.password) warnings.push('login');
-    return { kind: 'link', text, host: u.hostname.replace(/^www\./, ''), warnings };
+    const oc = officialCheck(u);
+    if (oc.fake !== undefined) warnings.unshift('fake');
+    return { kind: 'link', text, host: u.hostname.replace(/^www\./, ''), warnings, official: oc.official || null, fakeOf: oc.fake || null };
   }
   const wifi = parseWifi(text);
   if (wifi) return { kind: 'wifi', text, wifi };
@@ -505,6 +554,7 @@ function pickerCodes(results, ci) {
     // What the quick-action card needs. Wi-Fi passwords stay here in the main process.
     text: r.kind === 'wifi' ? '' : r.text.slice(0, 300), warnings: r.warnings || [],
     hasPassword: !!(r.wifi && r.wifi.password), security: r.wifi ? r.wifi.security : '',
+    official: r.official || null, fakeOf: r.fakeOf || null,
   }));
 }
 

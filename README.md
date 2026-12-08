@@ -21,6 +21,10 @@ and **Open** and **Copy** appear right on the code you point at.
   - insecure `http://` links
   - look-alike site names (special characters imitating another site)
   - links hiding a username/password part
+- **Spots forged certificate links.** Links on the official Riyadh Municipality site
+  (`alriyadh.gov.sa`) get a green **Official site** badge. A link that only imitates it (a similar name
+  like `eservices-alriyadh.com`, letter swaps, the official page path on another site, or a fake "gov")
+  gets a red **Forged link** warning, and the code turns red.
 - **Drag to select an area** when a code is small or crowded; the codes it finds show up right there.
 - **Reads more than QR**: Micro QR, Data Matrix, Aztec, and product barcodes (EAN, UPC, Code 128).
 - **History** of your last 30 codes in the app window, with a picture of each code. Stays on your PC.

@@ -41,6 +41,8 @@
   }
   .over.row { flex-direction: row; }
   .code:hover .over, .code.focus .over { display: flex; }
+  .code.fake, .code.fake:hover, .code.fake.focus { border-color: #ff4d5e; box-shadow: 0 0 0 4px #c0453a; }
+  .code.fake .num { background: #c0453a; color: #fff; }
   .over button {
     width: 100%; min-width: 64px; font: 600 clamp(11px, 9cqmin, 17px) Inter, Cairo, sans-serif; white-space: nowrap;
     padding: clamp(4px, 5cqh, 11px) 6px; border-radius: 10px; cursor: pointer; border: 2px solid var(--line);
@@ -65,6 +67,11 @@
   .chip.ok { background: rgba(0, 200, 120, .16); color: #00a868; }
   [data-theme="night"] .chip.ok { color: #00e08a; }
   .chip.bad { background: #c0453a; color: #fff; }
+  .verdict { font: 700 16px/1.4 Inter, Cairo, sans-serif; padding: 5px 10px 6px; border-radius: 8px; margin-bottom: 6px; }
+  .verdict.bad { background: #c0453a; color: #fff; }
+  .verdict.ok { background: rgba(0, 200, 120, .16); color: #00a868; }
+  [data-theme="night"] .verdict.ok { color: #00e08a; }
+  .info.fake { border-color: #c0453a; box-shadow: calc(3px * var(--dx)) 3px 0 #c0453a; }
   .a-title { font: 17px/1.25 'Archivo Black', 'Cairo Heavy', sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .a-sub { font-size: 12px; opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; max-width: 356px; }
   [dir="rtl"] .info .a-title, [dir="rtl"] .info .a-sub { text-align: right; }
@@ -100,6 +107,8 @@
       dragOnly: 'Drag to select the area around the code',
       cancel: '<kbd>Esc</kbd> to cancel',
       kinds: { link: 'Link', wifi: 'Wi-Fi', text: 'Text', barcode: 'Barcode' },
+      verdictOk: (o) => '✓ Official site: ' + o.en,
+      verdictFake: (o) => o ? '⚠ Forged link: not the official ' + o.en + ' site' : '⚠ Forged link: pretends to be a government site',
       open: 'Open site', openAnyway: 'Open anyway', copy: 'Copy', copyPass: 'Copy password', copyName: 'Copy name',
       copyNumber: 'Copy number', copyText: 'Copy text', copied: 'Copied', safe: 'Secure (https)', openNet: 'Open network',
       warn: { http: 'Not secure (http)', lookalike: 'Look-alike characters', login: 'Hidden login in link' },
@@ -113,6 +122,8 @@
       dragOnly: 'اسحب لتحديد المنطقة المحيطة بالرمز',
       cancel: '<kbd>Esc</kbd> للإلغاء',
       kinds: { link: 'رابط', wifi: 'واي فاي', text: 'نص', barcode: 'باركود' },
+      verdictOk: (o) => '✓ موقع رسمي: ' + o.ar,
+      verdictFake: (o) => o ? '⚠ رابط مزوّر: ليس موقع ' + o.ar : '⚠ رابط مزوّر: ينتحل موقعًا حكوميًا',
       open: 'افتح الموقع', openAnyway: 'افتح على أي حال', copy: 'انسخ', copyPass: 'انسخ كلمة المرور', copyName: 'انسخ الاسم',
       copyNumber: 'انسخ الرقم', copyText: 'انسخ النص', copied: 'تم النسخ', safe: 'آمن (https)', openNet: 'شبكة مفتوحة',
       warn: { http: 'غير آمن (http)', lookalike: 'أحرف مشابهة في اسم الموقع', login: 'بيانات دخول مخفية في الرابط' },
@@ -151,7 +162,7 @@
     wrap.replaceChildren();
     for (const c of codes) {
       const el = document.createElement('div');
-      el.className = 'code';
+      el.className = 'code' + (c.kind === 'link' && c.warnings.includes('fake') ? ' fake' : '');
       Object.assign(el.style, {
         left: c.box.x * 100 + '%', top: c.box.y * 100 + '%',
         width: c.box.w * 100 + '%', height: c.box.h * 100 + '%',
@@ -175,10 +186,14 @@
   function actionCard(c, s) {
     const info = node('div', 'info'), chips = node('div', 'chips');
     chips.appendChild(node('span', 'chip', s.kinds[c.kind]));
+    const fake = c.kind === 'link' && c.warnings.includes('fake');
     if (c.kind === 'link') {
-      if (c.warnings.length) for (const w of c.warnings) chips.appendChild(node('span', 'chip bad', s.warn[w] || w));
-      else chips.appendChild(node('span', 'chip ok', s.safe));
+      const rest = c.warnings.filter((w) => w !== 'fake');
+      if (rest.length) for (const w of rest) chips.appendChild(node('span', 'chip bad', s.warn[w] || w));
+      else if (!fake) chips.appendChild(node('span', 'chip ok', s.safe));
     }
+    if (fake) { info.classList.add('fake'); info.appendChild(node('div', 'verdict bad', s.verdictFake(c.fakeOf))); }
+    else if (c.kind === 'link' && c.official) info.appendChild(node('div', 'verdict ok', s.verdictOk(c.official)));
     info.appendChild(chips);
     const over = node('div', 'over' + (c.kind === 'barcode' ? ' row' : ''));
     const btn = (label, cls, action) => {

@@ -97,6 +97,12 @@
   }
   .chip.plain { background: transparent; color: var(--muted); border-color: var(--muted); }
   .chip.warn { background: var(--warn); color: var(--warn-ink); }
+  .verdict { font-size: 15px; font-weight: 700; padding: 6px 12px 7px; border-radius: 10px; border: 1.5px solid var(--line); }
+  .verdict.bad { background: #c0453a; color: #fff; }
+  .verdict.ok { background: rgba(0, 200, 120, .16); color: #00a868; border-color: #00a868; }
+  [data-theme="night"] .verdict.ok { color: #00e08a; border-color: #00e08a; }
+  .card.fake .btn.primary { background: #c0453a; color: #fff; }
+  .card.fake { border-color: #c0453a; box-shadow: calc(5px * var(--dx)) 5px 0 #c0453a; }
   .title { font-size: 24px; line-height: 1.2; word-break: break-word; user-select: text; }
   [lang="ar"] .title { line-height: 1.45; }
   .sub { color: var(--muted); font-size: 13px; overflow-wrap: break-word; user-select: text;
@@ -173,6 +179,8 @@
     en: {
       appName: 'QR Scanner', scanScreen: 'Scan screen', scanning: 'Scanning…', scanAgain: 'Scan again',
       link: 'Link', wifi: 'Wi-Fi', text: 'Text', barcode: 'Barcode', copyNumber: 'Copy number', screen: (n) => `Screen ${n}`,
+      verdictOk: (o) => '✓ Official site: ' + o.en,
+      verdictFake: (o) => o ? '⚠ Forged link: not the official ' + o.en + ' site' : '⚠ Forged link: pretends to be a government site',
       openSite: 'Open site', openAnyway: 'Open anyway', copyLink: 'Copy link', copied: 'Copied',
       copyPassword: 'Copy password', copyName: 'Copy network name', copyText: 'Copy text',
       wifiNetwork: 'Wi-Fi network', openNet: 'Open network',
@@ -190,6 +198,8 @@
     ar: {
       appName: 'ماسح QR', scanScreen: 'امسح الشاشة', scanning: 'جارٍ المسح…', scanAgain: 'إعادة المسح',
       link: 'رابط', wifi: 'واي فاي', text: 'نص', barcode: 'باركود', copyNumber: 'انسخ الرقم', screen: (n) => `الشاشة ${n}`,
+      verdictOk: (o) => '✓ موقع رسمي: ' + o.ar,
+      verdictFake: (o) => o ? '⚠ رابط مزوّر: ليس موقع ' + o.ar : '⚠ رابط مزوّر: ينتحل موقعًا حكوميًا',
       openSite: 'افتح الموقع', openAnyway: 'افتح على أي حال', copyLink: 'انسخ الرابط', copied: 'تم النسخ',
       copyPassword: 'انسخ كلمة المرور', copyName: 'انسخ اسم الشبكة', copyText: 'انسخ النص',
       wifiNetwork: 'شبكة واي فاي', openNet: 'شبكة مفتوحة',
@@ -353,8 +363,12 @@
     const chips = el('div', 'chips');
     chips.appendChild(text('span', 'chip', { link: s.link, wifi: s.wifi, text: s.text, barcode: s.barcode }[r.kind]));
     if (r.screen) chips.appendChild(text('span', 'chip plain', s.screen(r.screen)));
-    for (const w of r.warnings || []) chips.appendChild(text('span', 'chip warn', s.warn[w] || w));
+    for (const w of r.warnings || []) if (w !== 'fake') chips.appendChild(text('span', 'chip warn', s.warn[w] || w));
     card.appendChild(chips);
+    if (r.kind === 'link' && (r.warnings || []).includes('fake')) {
+      card.classList.add('fake');
+      card.appendChild(text('div', 'verdict bad', s.verdictFake(r.fakeOf)));
+    } else if (r.kind === 'link' && r.official) card.appendChild(text('div', 'verdict ok', s.verdictOk(r.official)));
 
     // Title (and the code's own picture, so you can tell which one it is)
     const head = el('div', 'head'), info = el('div', 'info');
